@@ -27,7 +27,9 @@ async function understand(input, env) {
   const command = data.output?.flatMap((item) => item.content ?? [])
     .filter((item) => item.type === 'output_text').map((item) => item.text).join('');
   const intent = parseIntent(command ?? '');
-  for (const [, currency] of input.matchAll(/\b(USDT|USDm)\b/gi)) assertSourceCurrency(intent.route, currency);
+  for (const [, currency] of input.matchAll(/(?<![\p{L}\p{N}_-])(USDT|USDm)(?![\p{L}\p{N}_-])/giu)) {
+    assertSourceCurrency(intent.route, currency);
+  }
   if (!input.toLowerCase().includes(intent.recipient.toLowerCase())) throw new Error('The recipient must appear explicitly in your request.');
   return intent;
 }

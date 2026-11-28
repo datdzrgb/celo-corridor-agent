@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { encodeAbiParameters, encodeEventTopics, erc20Abi } from 'viem';
 import { BOT, SAMPLE, demoQuote, parseIntent, propose, terms } from './agent.js';
@@ -50,6 +50,25 @@ test('CLI emits an offline receipt explicitly labeled as a simulation', () => {
   assert.match(output, /simulated payout/);
   assert.match(output, /"onchain": false/);
   assert.match(output, /INV-042/);
+});
+
+test('free-form CLI requests distinguish currency tokens from invoice IDs', () => {
+  const command = `Pay 1 USDm to Kenya for INV-USDT-042 at ${recipient}`;
+  const output = { output: [{ content: [{ type: 'output_text', text: command }] }] };
+  const preload = `globalThis.fetch = async () => Response.json(${JSON.stringify(output)})`;
+  const run = (currency) => spawnSync(process.execPath, [
+    '--import', `data:text/javascript,${encodeURIComponent(preload)}`, 'cli.js',
+    `Please settle invoice INV-USDT-042 in Kenya with 1 ${currency}, at ${recipient}`,
+  ], { encoding: 'utf8', env: { ...process.env, OPENAI_API_KEY: 'test-stub' } });
+
+  const valid = run('USDm');
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /"invoice": "INV-USDT-042"/);
+  assert.match(valid.stdout, /"debit": "1 USDm"/);
+
+  const mismatch = run('USDT');
+  assert.equal(mismatch.status, 1);
+  assert.match(mismatch.stderr, /Kenya payouts require USDm, not USDT/);
 });
 
 const quantities = { buyAmount: '14500000000', sellAmount: '10250000', takerPays: '10250000', feeAmount: '2050' };
