@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { encodeAbiParameters, encodeEventTopics, erc20Abi } from 'viem';
 import { BOT, SAMPLE, demoQuote, parseIntent, propose, terms } from './agent.js';
-import { requireBroadcast } from './chains.js';
+import { budgetTextileGas, requireBroadcast } from './chains.js';
 import { executeMento, executeTextile, textileQuote } from './providers.js';
 
 const recipient = '0x2222222222222222222222222222222222222222';
@@ -78,15 +78,33 @@ function receipt(token, amount, to, from, transactionHash) {
   }] };
 }
 
+test('Textile gas budget rejects a balance that can cover the swap but not the payout', async () => {
+  const fees = { maxFeePerGas: 250_000_000_000n, maxPriorityFeePerGas: 2_500_000_000n };
+  const swap = { to: reactor, data: '0x12345678' };
+  const client = {
+    async estimateGas(tx) { assert.equal(tx.data, '0x12345678abcd'); return 220_000n; },
+    async estimateFeesPerGas() { return fees; },
+    async getBalance() { return 60_000_000_000_000_000n; },
+  };
+  await assert.rejects(budgetTextileGas(client, swap, '0xabcd'), /need 0.085 CELO.*Bot has 0.06 CELO/);
+  client.getBalance = async () => 85_000_000_000_000_000n;
+  assert.deepEqual(await budgetTextileGas(client, swap, '0xabcd'), {
+    swap: { ...fees, gas: 220_000n }, payout: { ...fees, gas: 120_000n },
+  });
+});
+
 test('Textile approves the validated reactor, pays actual proceeds, and verifies the payout log', async () => {
   const intent = parseIntent(nigeria);
   const plan = propose(intent, demoQuote(intent), '14000');
   const amount = 14_500_000_000n;
   const steps = [];
+  const swapGas = { gas: 222_000n, maxFeePerGas: 250_000_000_000n };
+  const payoutGas = { ...swapGas, gas: 120_000n };
   const chain = {
     async approve(spender, amt) { steps.push('approve'); assert.equal(spender, reactor); assert.equal(amt, intent.amountIn - 1n); },
-    async send(label, tx) { steps.push('swap'); assert.equal(tx.to, reactor); return receipt(plan.route.buy, amount, BOT, reactor, 'swap-hash'); },
-    async transfer(amt, to) { steps.push('payout'); assert.equal(amt, amount); return receipt(plan.route.buy, amt, to, BOT, 'payout-hash'); },
+    async budgetTextileGas(tx) { steps.push('preflight'); assert.equal(tx.to, reactor); return { swap: swapGas, payout: payoutGas }; },
+    async send(label, tx) { steps.push('swap'); assert.equal(tx.gas, swapGas.gas); return receipt(plan.route.buy, amount, BOT, reactor, 'swap-hash'); },
+    async transfer(amt, to, gas) { steps.push('payout'); assert.equal(amt, amount); assert.deepEqual(gas, payoutGas); return receipt(plan.route.buy, amt, to, BOT, 'payout-hash'); },
   };
   const signer = { async signTypedData(proof) { assert.equal(proof.message.taker, BOT); return 'proof'; } };
   const fetcher = async (url, req) => {
@@ -104,7 +122,7 @@ test('Textile approves the validated reactor, pays actual proceeds, and verifies
     });
   };
   assert.deepEqual(await executeTextile(plan, chain, signer, assert.fail, fetcher), { amount, swapHash: 'swap-hash', payoutHash: 'payout-hash' });
-  assert.deepEqual(steps, ['approve', 'swap', 'payout', 'submit']);
+  assert.deepEqual(steps, ['approve', 'preflight', 'swap', 'payout', 'submit']);
 });
 
 test('Mento sends directly to the recipient and enforces the approved floor in calldata', async () => {

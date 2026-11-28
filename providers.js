@@ -110,12 +110,14 @@ export async function executeTextile(plan, chain, signer, report, fetcher = fetc
   const expiresAt = Math.min(Date.parse(quote.expiresAt), plan.expiresAt);
   notExpired(expiresAt);
   await chain.approve(REACTOR, quotedDebit);
+  const swapTx = { to: REACTOR, data: swap.data };
+  const budget = await chain.budgetTextileGas(swapTx);
   notExpired(expiresAt);
-  const receipt = await chain.send('Textile conversion', { to: REACTOR, data: swap.data });
+  const receipt = await chain.send('Textile conversion', { ...swapTx, ...budget.swap });
   const swapHash = receipt.transactionHash;
   const amount = received(receipt, plan.route.buy, BOT);
   if (amount < plan.floor) throw new Error(`Conversion ${swapHash} did not credit the approved minimum to the Bot. Reconcile before retrying.`);
-  const payout = await chain.transfer(amount, plan.recipient);
+  const payout = await chain.transfer(amount, plan.recipient, budget.payout);
   const payoutHash = payout.transactionHash;
   if (received(payout, plan.route.buy, plan.recipient, BOT) !== amount) {
     throw new Error(`Could not verify payout ${payoutHash}; do not rerun the invoice.`);
