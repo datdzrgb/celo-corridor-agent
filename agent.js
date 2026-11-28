@@ -3,7 +3,7 @@ import { formatUnits, getAddress, isAddress, parseUnits, zeroAddress } from 'vie
 export const BOT = getAddress('0xe699f05a68227afa08b3572a8a7a6a5dcf06a046');
 export const DEMO_RECIPIENT = '0x1111111111111111111111111111111111111111';
 export const SAMPLE = `Pay 10 USD to Nigeria for invoice INV-042 at ${DEMO_RECIPIENT}`;
-export const COMMAND = 'Pay <amount> USD to <Nigeria|Kenya> for <invoice-id> at <EVM-address>';
+export const COMMAND = 'Pay <amount> <USD|USDT|USDm> to <Nigeria|Kenya> for <invoice-id> at <EVM-address>';
 export const routes = {
   textile: {
     country: 'Nigeria', provider: 'Textile FX', chainId: 42220,
@@ -17,11 +17,19 @@ export const routes = {
   },
 };
 
+export function assertSourceCurrency(route, currency) {
+  const code = currency.toUpperCase();
+  if (code !== 'USD' && code !== route.sell.symbol.toUpperCase()) {
+    throw new Error(`${route.country} payouts require ${route.sell.symbol}, not ${currency}.`);
+  }
+}
+
 export function parseIntent(input) {
-  const parts = /^(?:please\s+)?(?:pay|send)\s+([0-9]{1,3}(?:\.[0-9]{1,2})?)\s*(?:USD|USDT)\s+to\s+(Nigeria|Kenya)\s+for\s+(?:invoice\s+)?([A-Z0-9][A-Z0-9_-]{0,39})\s+at\s+(0x[0-9a-f]{40})$/i.exec(input.trim());
-  if (!parts) throw new Error(`Use: ${COMMAND}`);
-  const [, amount, country, invoice, address] = parts;
+  const parts = /^(?:please\s+)?(?:pay|send)\s+([0-9]{1,3}(?:\.[0-9]{1,2})?)\s*(USD|USDT|USDm)\s+to\s+(Nigeria|Kenya)\s+for\s+(?:invoice\s+)?([A-Z0-9][A-Z0-9_-]{0,39})\s+at\s+(0x[0-9a-f]{40})$/i.exec(input.trim());
+  if (!parts) throw new SyntaxError(`Use: ${COMMAND}`);
+  const [, amount, currency, country, invoice, address] = parts;
   const route = Object.values(routes).find((item) => item.country.toLowerCase() === country.toLowerCase());
+  assertSourceCurrency(route, currency);
   if (Number(amount) < 1 || Number(amount) > 100) throw new Error('Payouts must be between 1 and 100 USD.');
   if (!isAddress(address)) throw new Error('The recipient address is invalid.');
   const recipient = getAddress(address);

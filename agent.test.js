@@ -20,6 +20,13 @@ test('canonical intent selects the corridor with exact token units and rejects u
   }
 });
 
+test('an explicit source token must match the corridor', () => {
+  assert.throws(() => parseIntent(kenya.replace('USD', 'USDT')), /Kenya payouts require USDm, not USDT/);
+  assert.throws(() => parseIntent(nigeria.replace('USD', 'USDm')), /Nigeria payouts require USDT, not USDm/);
+  assert.equal(parseIntent(kenya.replace('USD', 'USDm')).route.sell.symbol, 'USDm');
+  assert.equal(parseIntent(nigeria.replace('USD', 'USDT')).route.sell.symbol, 'USDT');
+});
+
 test('proposal preserves the quoted debit, enforces a floor and expires', () => {
   const intent = parseIntent(nigeria);
   const quote = demoQuote(intent, 0);

@@ -12,7 +12,7 @@ npm start -- --minimum 14000 'Pay 10 USD to Nigeria for INV-042 at 0x11111111111
 npm test
 ```
 
-The default offline demo simulates a Textile invoice payout. It returns an explicitly simulated receipt, without calling a wallet, model, exchange, or chain. The sample address is intentionally blocked from live broadcast. The command form works without an AI key: `Pay <amount> USD to <Nigeria|Kenya> for <invoice-id> at <EVM-address>`. If you configure `OPENAI_API_KEY`, more flexible phrasing is normalized by an OpenAI model; the model never receives wallet secrets and cannot send transactions. Noncanonical payment prompts are sent to OpenAI when that option is enabled. Always review the debit, invoice, network, recipient and minimum credit before confirming.
+The default offline demo simulates a Textile invoice payout. It returns an explicitly simulated receipt, without calling a wallet, model, exchange, or chain. The sample address is intentionally blocked from live broadcast. The command form works without an AI key: `Pay <amount> USD to <Nigeria|Kenya> for <invoice-id> at <EVM-address>`. Use `USD` to select the corridor's dollar token, or name it explicitly: `USDT` for Nigeria and `USDm` for Kenya. If you configure `OPENAI_API_KEY`, more flexible phrasing is normalized by an OpenAI model; the model never receives wallet secrets and cannot send transactions. Noncanonical payment prompts are sent to OpenAI when that option is enabled. Always review the debit, invoice, network, recipient and minimum credit before confirming.
 
 ### Get real quotes without spending
 

@@ -3,20 +3,22 @@ import { loadEnvFile } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { formatUnits } from 'viem';
-import { BOT, COMMAND, SAMPLE, demoQuote, parseIntent, propose, terms } from './agent.js';
+import { BOT, COMMAND, SAMPLE, assertSourceCurrency, demoQuote, parseIntent, propose, terms } from './agent.js';
 import { botSigner, connect, requireBroadcast } from './chains.js';
 import { executeMento, executeTextile, mentoQuote, textileQuote } from './providers.js';
 
 const write = (message) => console.log(JSON.stringify(message, null, 2));
 
 async function understand(input, env) {
-  try { return parseIntent(input); } catch (error) { if (!env.OPENAI_API_KEY) throw error; }
+  try { return parseIntent(input); } catch (error) {
+    if (!(error instanceof SyntaxError) || !env.OPENAI_API_KEY) throw error;
+  }
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST', signal: AbortSignal.timeout(15_000),
     headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model: env.OPENAI_MODEL || 'gpt-4.1-mini', store: false, max_output_tokens: 128,
-      instructions: `Return only a payout command in this format: "${COMMAND}". Preserve the exact amount, country, invoice ID and address specified. Never invent a field. If ambiguous, return INVALID.`,
+      instructions: `Return only a payout command in this format: "${COMMAND}". Preserve the exact amount, source currency, country, invoice ID and address specified. Never invent a field. If ambiguous, return INVALID.`,
       input,
     }),
   });
@@ -25,6 +27,7 @@ async function understand(input, env) {
   const command = data.output?.flatMap((item) => item.content ?? [])
     .filter((item) => item.type === 'output_text').map((item) => item.text).join('');
   const intent = parseIntent(command ?? '');
+  for (const [, currency] of input.matchAll(/\b(USDT|USDm)\b/gi)) assertSourceCurrency(intent.route, currency);
   if (!input.toLowerCase().includes(intent.recipient.toLowerCase())) throw new Error('The recipient must appear explicitly in your request.');
   return intent;
 }
