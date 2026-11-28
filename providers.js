@@ -61,12 +61,14 @@ function rfqBody(intent) {
 
 function quantities(data, amountIn) {
   const { buyAmount, feeAmount, takerPays, sellAmount } = data;
-  if (![buyAmount, feeAmount, takerPays, sellAmount].every((s) => typeof s === 'string' && /^\d+$/.test(s)) ||
-      BigInt(takerPays) !== amountIn || BigInt(sellAmount) !== amountIn ||
-      BigInt(buyAmount) === 0n || BigInt(feeAmount) >= amountIn) {
+  if (![buyAmount, feeAmount, takerPays, sellAmount].every((s) => typeof s === 'string' && /^\d+$/.test(s))) {
     throw new Error('Textile quote returned invalid amounts or an unexpected debit.');
   }
-  return { amountOut: BigInt(buyAmount), fee: BigInt(feeAmount) };
+  const [amountOut, fee, quotedDebit, quotedSell] = [buyAmount, feeAmount, takerPays, sellAmount].map(BigInt);
+  if (amountOut === 0n || quotedSell === 0n || quotedSell > quotedDebit || quotedDebit > amountIn || fee >= quotedDebit) {
+    throw new Error('Textile quote returned invalid amounts or an unexpected debit.');
+  }
+  return { amountOut, fee, quotedDebit };
 }
 
 export async function textileQuote(intent, fetcher = fetch) {
@@ -97,7 +99,7 @@ export async function executeTextile(plan, chain, signer, report, fetcher = fetc
   if (data?.status !== 'quoted') throw new Error('Textile did not return a firm quote.');
   const swap = data.transactions?.swap;
   const quote = data.quote;
-  const { amountOut } = quantities(quote, plan.amountIn);
+  const { amountOut, quotedDebit } = quantities(quote, plan.amountIn);
   if (amountOut < plan.floor) throw new Error('Firm Textile quote is below the approved minimum.');
   if (!/^rfq_[a-z0-9_-]+$/i.test(data.rfqId) || !data.claimToken ||
       getAddress(quote.reactor) !== REACTOR || getAddress(quote.taker) !== BOT ||
@@ -107,7 +109,7 @@ export async function executeTextile(plan, chain, signer, report, fetcher = fetc
   }
   const expiresAt = Math.min(Date.parse(quote.expiresAt), plan.expiresAt);
   notExpired(expiresAt);
-  await chain.approve(REACTOR, plan.amountIn);
+  await chain.approve(REACTOR, quotedDebit);
   notExpired(expiresAt);
   const receipt = await chain.send('Textile conversion', { to: REACTOR, data: swap.data });
   const swapHash = receipt.transactionHash;

@@ -61,6 +61,16 @@ test('Textile preview sends the Celo corridor and rejects a discrepant debit', a
   await assert.rejects(textileQuote(intent, async () => response({ ...quantities, status: 'preview', takerPays: '10250001' })), /unexpected debit/);
 });
 
+test('Textile can round a 25.01 USDT request down by one base unit', async () => {
+  const intent = parseIntent(nigeria.replace('10.25', '25.01'));
+  const quote = await textileQuote(intent, async () => response({
+    status: 'preview', sellAmount: '25009999', takerPays: '25009999', buyAmount: '36024859387', feeAmount: '5000',
+  }));
+  const proposal = terms(propose(intent, quote));
+  assert.equal(proposal.debit, '25.009999 USDT');
+  assert.equal(proposal.maximumDebit, '25.01 USDT');
+});
+
 function receipt(token, amount, to, from, transactionHash) {
   return { transactionHash, logs: [{
     address: token.address, data: encodeAbiParameters([{ type: 'uint256' }], [amount]),
@@ -74,7 +84,7 @@ test('Textile approves the validated reactor, pays actual proceeds, and verifies
   const amount = 14_500_000_000n;
   const steps = [];
   const chain = {
-    async approve(spender, amt) { steps.push('approve'); assert.equal(spender, reactor); assert.equal(amt, intent.amountIn); },
+    async approve(spender, amt) { steps.push('approve'); assert.equal(spender, reactor); assert.equal(amt, intent.amountIn - 1n); },
     async send(label, tx) { steps.push('swap'); assert.equal(tx.to, reactor); return receipt(plan.route.buy, amount, BOT, reactor, 'swap-hash'); },
     async transfer(amt, to) { steps.push('payout'); assert.equal(amt, amount); return receipt(plan.route.buy, amt, to, BOT, 'payout-hash'); },
   };
@@ -89,7 +99,7 @@ test('Textile approves the validated reactor, pays actual proceeds, and verifies
     assert.equal(JSON.parse(req.body).takerProof.signature, 'proof');
     return response({
       status: 'quoted', rfqId: 'rfq_example', claimToken: 'claim',
-      quote: { ...quantities, reactor, taker: BOT, expiresAt: new Date(Date.now() + 10_000).toISOString() },
+      quote: { ...quantities, sellAmount: '10249999', takerPays: '10249999', reactor, taker: BOT, expiresAt: new Date(Date.now() + 10_000).toISOString() },
       transactions: { swap: { to: reactor, chainId: 42220, data: '0x12345678', value: '0' } },
     });
   };

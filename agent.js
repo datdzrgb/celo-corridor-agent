@@ -51,10 +51,12 @@ export function demoQuote(intent, now = Date.now()) {
 
 export function terms(plan) {
   const { sell, buy, provider } = plan.route;
-  const rate = plan.amountOut * 10n ** BigInt(sell.decimals + 4) / (plan.amountIn * 10n ** BigInt(buy.decimals));
+  const debit = plan.quotedDebit ?? plan.amountIn;
+  const rate = plan.amountOut * 10n ** BigInt(sell.decimals + 4) / (debit * 10n ** BigInt(buy.decimals));
   return {
     invoice: plan.invoice, recipient: plan.recipient, provider,
-    debit: `${formatUnits(plan.amountIn, sell.decimals)} ${sell.symbol}`,
+    debit: `${formatUnits(debit, sell.decimals)} ${sell.symbol}`,
+    ...(debit !== plan.amountIn && { maximumDebit: `${formatUnits(plan.amountIn, sell.decimals)} ${sell.symbol}` }),
     estimatedCredit: `${formatUnits(plan.amountOut, buy.decimals)} ${buy.symbol}`,
     minimumCredit: `${formatUnits(plan.floor, buy.decimals)} ${buy.symbol}`,
     effectiveRate: `${formatUnits(rate, 4)} ${buy.symbol}/${sell.symbol}`,
